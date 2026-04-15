@@ -9,8 +9,19 @@ import type { TraitName } from "./types";
 
 export default function App() {
   const [state, actions] = useCouncil();
-  const { status, activeScenarioId, visibleAgents, doneAgents, synthVisible, synthesis } = state;
-  const { selectScenario, runCouncil, markAgentDone } = actions;
+  const {
+    status,
+    activeScenarioId,
+    visibleAgents,
+    doneAgents,
+    synthVisible,
+    synthesis,
+    isLive,
+    customQuestion,
+    liveResponses,
+    error,
+  } = state;
+  const { selectScenario, runCouncil, markAgentDone, setCustomQuestion } = actions;
 
   const activeScenario = scenarios.find((s) => s.id === activeScenarioId) ?? null;
   const totalAgents = COUNCIL_AGENTS.length;
@@ -35,9 +46,14 @@ export default function App() {
         </div>
 
         <div className="ml-auto flex items-center gap-3">
+          {isLive && (
+            <span className="text-[10px] font-mono font-semibold px-2 py-1 rounded-md bg-emerald-900/40 text-emerald-400 border border-emerald-700/40">
+              LIVE API
+            </span>
+          )}
           <StatusPill status={status} />
           <a
-            href="https://github.com/your-handle/psyche"
+            href="https://github.com/srvkataria/agents-psyche"
             target="_blank"
             rel="noopener noreferrer"
             className="text-gray-600 hover:text-gray-300 transition-colors p-1 rounded-lg hover:bg-gray-800/50"
@@ -50,15 +66,67 @@ export default function App() {
       </header>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Scenario bar                                                        */}
+      {/* Scenario bar / Question input                                       */}
       {/* ------------------------------------------------------------------ */}
       <div className="border-b border-gray-800/40 px-4 sm:px-6 py-4 bg-gray-900/30">
-        <ScenarioSelector
-          activeId={activeScenarioId}
-          status={status}
-          onSelect={selectScenario}
-          onRun={runCouncil}
-        />
+        {isLive ? (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 font-medium uppercase tracking-wider">
+                Ask the Council
+              </span>
+            </div>
+            <div className="flex items-start gap-3 flex-wrap sm:flex-nowrap">
+              <textarea
+                value={customQuestion}
+                onChange={(e) => setCustomQuestion(e.target.value)}
+                placeholder="Describe a decision you need help with..."
+                disabled={status === "running"}
+                rows={2}
+                className="flex-1 min-w-0 bg-gray-800/60 border border-gray-700/80 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/30 resize-none disabled:opacity-40"
+              />
+              <button
+                onClick={runCouncil}
+                disabled={status === "running" || !customQuestion.trim()}
+                className={`flex-shrink-0 flex items-center gap-2.5 px-5 py-3 rounded-xl text-sm font-semibold transition-all duration-200 ${
+                  status === "running" || !customQuestion.trim()
+                    ? "bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700"
+                    : "bg-violet-600 hover:bg-violet-500 text-white border border-violet-500/50 shadow-lg shadow-violet-900/40 hover:shadow-violet-800/60 hover:scale-[1.02] active:scale-[0.98]"
+                }`}
+              >
+                {status === "running" ? (
+                  <>
+                    <span className="flex gap-0.5">
+                      <span className="typing-dot" />
+                      <span className="typing-dot" style={{ animationDelay: "0.15s" }} />
+                      <span className="typing-dot" style={{ animationDelay: "0.3s" }} />
+                    </span>
+                    Deliberating...
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 3l14 9-14 9V3z" />
+                    </svg>
+                    Convene Council
+                  </>
+                )}
+              </button>
+            </div>
+            {error && (
+              <p className="text-xs text-red-400 bg-red-900/20 border border-red-800/40 rounded-lg px-3 py-2">
+                {error}
+              </p>
+            )}
+          </div>
+        ) : (
+          <ScenarioSelector
+            activeId={activeScenarioId}
+            status={status}
+            onSelect={selectScenario}
+            onRun={runCouncil}
+          />
+        )}
       </div>
 
       {/* ------------------------------------------------------------------ */}
@@ -67,11 +135,12 @@ export default function App() {
       <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <div className="flex-1 px-4 sm:px-6 py-6 flex flex-col gap-5 w-full">
           <Council
-            scenario={activeScenario}
+            scenario={isLive ? null : activeScenario}
             status={status}
             visibleAgents={visibleAgents}
             doneAgents={doneAgents}
             onAgentDone={(t: TraitName) => markAgentDone(t)}
+            liveResponses={isLive ? liveResponses : undefined}
           />
 
           <SynthesisPanel synthesis={synthesis} visible={synthVisible} />
@@ -83,7 +152,6 @@ export default function App() {
       {/* Footer with progress bar                                            */}
       {/* ------------------------------------------------------------------ */}
       <footer className="border-t border-gray-800/40 bg-gray-950">
-        {/* Progress bar */}
         {status !== "idle" && (
           <div className="h-0.5 bg-gray-800/60">
             <div
@@ -101,9 +169,7 @@ export default function App() {
           <span className="flex items-center gap-2">
             <span className="font-medium">Psyche</span>
             <span className="text-gray-700">·</span>
-            <span className="text-gray-700">Phase 1</span>
-            <span className="text-gray-700">·</span>
-            <span className="text-gray-700">Mock mode</span>
+            <span className="text-gray-700">{isLive ? "Live mode" : "Mock mode"}</span>
           </span>
           <span className="font-mono flex items-center gap-1.5">
             <span

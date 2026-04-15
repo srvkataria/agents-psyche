@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "psyche-api"
+version = "0.1.0"
+description = "FastAPI server for the Psyche council"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.30.0",
+    "python-dotenv>=1.0.0",
+    "psyche",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["server"]

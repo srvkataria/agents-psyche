@@ -9,7 +9,7 @@ description = "Psyche — Multi-Agent Personality Framework workspace root"
 requires-python = ">=3.11"
 
 [tool.uv.workspace]
-members = ["packages/core"]
+members = ["packages/core", "packages/api"]
 
 [tool.uv.sources]
 psyche = { workspace = true }

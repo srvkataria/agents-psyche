@@ -29,6 +29,9 @@ psyche/
 │   │   │   └── council.py      # Multi-agent council orchestration
 │   │   ├── tests/
 │   │   └── pyproject.toml
+│   ├── api/                # FastAPI server — bridges Council to HTTP
+│   │   ├── server.py           # POST /api/council endpoint
+│   │   └── pyproject.toml
 │   ├── playground/         # React + Vite visual demo (ships in repo)
 │   │   ├── src/
 │   │   │   ├── components/

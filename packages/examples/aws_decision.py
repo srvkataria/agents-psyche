@@ -49,7 +49,7 @@ def _print_council_result(result: dict) -> None:
             print(f"\n[{symbol}] {name}: (no response — agent failed)")
 
     print("\n" + "-" * 70)
-    print("\n[LOG] LOGOS — SYNTHESIS:")
+    print("\n[PRI] PRISM — SYNTHESIS:")
     print(f"  {result.get('synthesis', 'No synthesis available.')}")
 
     print("\n" + "-" * 70)

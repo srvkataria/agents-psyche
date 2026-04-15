@@ -118,9 +118,10 @@ Each trait intercepts at a different point in the graph — fear wraps tool call
 psyche/
 ├── packages/
 │   ├── core/               # Python trait framework (pip installable)
+│   ├── api/                # FastAPI server — bridges Council to HTTP
 │   ├── playground/         # React + Vite visual demo
 │   └── examples/           # Runnable example scripts
-├── docs/
+├── .env.example            # Environment variable template
 ├── AGENTS.md               # Canonical instruction set for AI agents
 ├── README.md
 └── pyproject.toml
@@ -130,31 +131,65 @@ psyche/
 
 ## Quick Start
 
-### Python Core
+### 1. Clone & install
 
 ```bash
+git clone https://github.com/srvkataria/agents-psyche.git
+cd agents-psyche
+
+# Python dependencies
 pip install uv
 uv sync
-cp .env.example packages/core/.env
-# Add ANTHROPIC_API_KEY to .env
+
+# Playground dependencies
+cd packages/playground
+pnpm install
+cd ../..
 ```
 
-### Run a Council Example
+### 2. Add your API key
+
+```bash
+cp .env.example .env
+# Open .env and add your Anthropic API key:
+# ANTHROPIC_API_KEY=sk-ant-...
+```
+
+### 3. Run in mock mode (no API key needed)
+
+```bash
+cd packages/playground
+pnpm dev   # Opens at localhost:5173
+```
+
+The playground ships with 4 pre-built scenarios that run entirely on mock responses — no API key required. Great for exploring the UI and understanding how the council works.
+
+### 4. Run in live mode (uses your Claude API key)
+
+Start the API server and playground in two terminals:
+
+```bash
+# Terminal 1 — API server
+cd packages/api
+uvicorn server:app --reload --port 8000
+```
+
+```bash
+# Terminal 2 — Playground with live mode enabled
+cd packages/playground
+echo "VITE_USE_LIVE_API=true" > .env
+pnpm dev
+```
+
+In live mode, you can type any decision question and the council will deliberate using Claude in real-time. Each of the five agents calls Claude with its own system prompt and trait modifiers, then Prism synthesizes a final verdict.
+
+### 5. Run a Python example directly
 
 ```bash
 cd packages/core
 python -m examples.aws_decision
+# Also available: examples.startup_pivot, examples.code_review
 ```
-
-### Playground (Visual Demo)
-
-```bash
-cd packages/playground
-pnpm install
-pnpm dev   # Opens at localhost:5173
-```
-
-No API key needed — the playground runs on mock responses by default.
 
 ---
 

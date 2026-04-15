@@ -2,16 +2,16 @@
  * useCouncil — orchestrates the council simulation for the playground.
  *
  * In mock mode (default): staggered reveal of pre-written scenario responses.
- * In live mode (VITE_USE_LIVE_API=true): calls the LangGraph API.
- *
- * Agents are revealed sequentially with a stagger delay to simulate
- * parallel processing becoming visible one-by-one.
+ * In live mode (VITE_USE_LIVE_API=true): calls the Psyche API server which
+ * forwards to Claude via the Council.
  */
 
 import { useState, useCallback, useRef } from "react";
 import { COUNCIL_AGENTS } from "../agents/config";
 import { scenarios } from "../agents/scenarios";
 import type { TraitName, CouncilStatus } from "../types";
+
+const IS_LIVE = import.meta.env.VITE_USE_LIVE_API === "true";
 
 /** How long to wait before showing each agent's response (ms). */
 const AGENT_STAGGER_MS = 600;
@@ -27,12 +27,17 @@ export interface CouncilHookState {
   synthVisible: boolean;
   synthesis: string | null;
   activeAgents: Set<TraitName>;
+  isLive: boolean;
+  customQuestion: string;
+  liveResponses: Partial<Record<TraitName, string>>;
+  error: string | null;
 }
 
 export interface CouncilHookActions {
   selectScenario: (id: string) => void;
   runCouncil: () => void;
   markAgentDone: (traitName: TraitName) => void;
+  setCustomQuestion: (q: string) => void;
 }
 
 export function useCouncil(): [CouncilHookState, CouncilHookActions] {
@@ -43,6 +48,9 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
   const [activeAgents, setActiveAgents] = useState<Set<TraitName>>(new Set());
   const [synthVisible, setSynthVisible] = useState(false);
   const [synthesis, setSynthesis] = useState<string | null>(null);
+  const [customQuestion, setCustomQuestion] = useState("");
+  const [liveResponses, setLiveResponses] = useState<Partial<Record<TraitName, string>>>({});
+  const [error, setError] = useState<string | null>(null);
 
   const timeoutsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -60,9 +68,15 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
     setActiveAgents(new Set());
     setSynthVisible(false);
     setSynthesis(null);
+    setLiveResponses({});
+    setError(null);
   }, []);
 
-  const runCouncil = useCallback(() => {
+  // -----------------------------------------------------------------------
+  // Mock mode — staggered reveal of pre-written responses
+  // -----------------------------------------------------------------------
+
+  const runMock = useCallback(() => {
     const scenario = scenarios.find((s) => s.id === activeScenarioId);
     if (!scenario) return;
 
@@ -73,12 +87,11 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
     setActiveAgents(new Set());
     setSynthVisible(false);
     setSynthesis(scenario.synthesis);
+    setLiveResponses({});
+    setError(null);
 
-    // Stagger agent reveals
     COUNCIL_AGENTS.forEach((agent, idx) => {
       const traitName = agent.traitName as TraitName;
-
-      // Mark as active (typing) before it appears
       const activeTimeout = setTimeout(() => {
         setActiveAgents((prev) => new Set([...prev, traitName]));
         setVisibleAgents((prev) => {
@@ -86,19 +99,15 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
           return [...prev, traitName];
         });
       }, idx * AGENT_STAGGER_MS);
-
       timeoutsRef.current.push(activeTimeout);
     });
 
-    // Show synthesis after all agents have had time to finish typing
     const lastAgentDelay = (COUNCIL_AGENTS.length - 1) * AGENT_STAGGER_MS;
-    // Rough estimate: longest response ~600 chars * 12ms/char ≈ 7200ms
     const typingBudget = 7500;
     const synthTimeout = setTimeout(() => {
       setSynthVisible(true);
     }, lastAgentDelay + typingBudget + SYNTHESIS_DELAY_MS);
 
-    // Mark complete after synthesis finishes typing
     const completionTimeout = setTimeout(() => {
       setStatus("complete");
       setActiveAgents(new Set());
@@ -106,6 +115,96 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
 
     timeoutsRef.current.push(synthTimeout, completionTimeout);
   }, [activeScenarioId]);
+
+  // -----------------------------------------------------------------------
+  // Live mode — call the Psyche API server
+  // -----------------------------------------------------------------------
+
+  const runLive = useCallback(async () => {
+    const question = customQuestion.trim();
+    if (!question) return;
+
+    clearAllTimeouts();
+    setStatus("running");
+    setVisibleAgents([]);
+    setDoneAgents(new Set());
+    setActiveAgents(new Set());
+    setSynthVisible(false);
+    setSynthesis(null);
+    setLiveResponses({});
+    setError(null);
+
+    // Show all agents as "active/typing" immediately
+    COUNCIL_AGENTS.forEach((agent, idx) => {
+      const traitName = agent.traitName as TraitName;
+      const t = setTimeout(() => {
+        setActiveAgents((prev) => new Set([...prev, traitName]));
+        setVisibleAgents((prev) => {
+          if (prev.includes(traitName)) return prev;
+          return [...prev, traitName];
+        });
+      }, idx * 200);
+      timeoutsRef.current.push(t);
+    });
+
+    try {
+      const res = await fetch("/api/council", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(body.detail || `API error ${res.status}`);
+      }
+
+      const data = await res.json();
+
+      // Map API response to trait-keyed responses
+      const responses: Partial<Record<TraitName, string>> = {};
+      for (const agent of data.agents) {
+        if (agent.response) {
+          responses[agent.trait as TraitName] = agent.response;
+        }
+      }
+
+      setLiveResponses(responses);
+      setSynthesis(data.synthesis);
+
+      // Reveal agents with stagger
+      setVisibleAgents([]);
+      setDoneAgents(new Set());
+      setActiveAgents(new Set());
+
+      COUNCIL_AGENTS.forEach((agent, idx) => {
+        const traitName = agent.traitName as TraitName;
+        const t = setTimeout(() => {
+          setActiveAgents((prev) => new Set([...prev, traitName]));
+          setVisibleAgents((prev) => {
+            if (prev.includes(traitName)) return prev;
+            return [...prev, traitName];
+          });
+        }, idx * AGENT_STAGGER_MS);
+        timeoutsRef.current.push(t);
+      });
+
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+      setStatus("idle");
+      setActiveAgents(new Set());
+    }
+  }, [customQuestion]);
+
+  // -----------------------------------------------------------------------
+
+  const runCouncil = useCallback(() => {
+    if (IS_LIVE) {
+      runLive();
+    } else {
+      runMock();
+    }
+  }, [runLive, runMock]);
 
   const markAgentDone = useCallback((traitName: TraitName) => {
     setDoneAgents((prev) => new Set([...prev, traitName]));
@@ -115,7 +214,6 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
       return next;
     });
 
-    // Check if all agents are done — if so, start synthesis earlier
     setDoneAgents((prev) => {
       const updated = new Set([...prev, traitName]);
       if (updated.size === COUNCIL_AGENTS.length) {
@@ -132,7 +230,19 @@ export function useCouncil(): [CouncilHookState, CouncilHookActions] {
   }, []);
 
   return [
-    { status, activeScenarioId, visibleAgents, doneAgents, activeAgents, synthVisible, synthesis },
-    { selectScenario, runCouncil, markAgentDone },
+    {
+      status,
+      activeScenarioId,
+      visibleAgents,
+      doneAgents,
+      activeAgents,
+      synthVisible,
+      synthesis,
+      isLive: IS_LIVE,
+      customQuestion,
+      liveResponses,
+      error,
+    },
+    { selectScenario, runCouncil, markAgentDone, setCustomQuestion },
   ];
 }

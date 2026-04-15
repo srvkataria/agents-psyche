@@ -9,6 +9,7 @@ interface CouncilProps {
   visibleAgents: TraitName[];
   doneAgents: Set<TraitName>;
   onAgentDone: (traitName: TraitName) => void;
+  liveResponses?: Partial<Record<TraitName, string>>;
 }
 
 export function Council({
@@ -17,8 +18,9 @@ export function Council({
   visibleAgents,
   doneAgents,
   onAgentDone,
+  liveResponses,
 }: CouncilProps) {
-  if (status === "idle" || !scenario) {
+  if (status === "idle" || (!scenario && !liveResponses)) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[28rem]">
         <div className="text-center max-w-md mx-auto px-4">
@@ -74,7 +76,11 @@ export function Council({
             {isVisible && (
               <AgentBubble
                 traitName={traitName}
-                content={scenario.responses[traitName]}
+                content={
+                  liveResponses
+                    ? liveResponses[traitName] ?? ""
+                    : scenario?.responses[traitName] ?? ""
+                }
                 animate={!doneAgents.has(traitName)}
                 onDone={() => onAgentDone(traitName)}
               />
