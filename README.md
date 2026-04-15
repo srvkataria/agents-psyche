@@ -16,36 +16,20 @@ A Council is a LangGraph supervisor graph where each worker node is an agent wit
 User Input → Supervisor → [Veil, Spark, Mirror, Drift, Anchor] → Prism → Output
 ```
 
-| Agent  | Trait       | Symbol | Focus                                  |
-|--------|-------------|--------|----------------------------------------|
-| Veil   | Fear        | VEI    | Risk identification, irreversible acts |
-| Spark  | Courage     | SPA    | Overcoming uncertainty, bold action    |
-| Mirror | Honesty     | MIR    | Knowledge gaps, epistemic integrity    |
-| Drift  | Creativity  | DRI    | Third options, unexpected paths        |
-| Anchor | Confidence  | ANC    | Assertive output, conviction           |
-| Prism  | Synthesizer | PRI    | Integrates all voices, final verdict   |
+Each agent carries five trait intensities (0.0–1.0). The **bold** value is the dominant trait — the one that drives the agent's perspective. Secondary traits create realistic co-variance (e.g. Veil's high fear + low confidence = cautious risk-aversion).
 
----
+| Agent | Focus | Fear | Courage | Honesty | Creativity | Confidence |
+|-------|-------|:----:|:-------:|:-------:|:----------:|:----------:|
+| **Veil** | Risk identification, irreversible acts | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 |
+| **Spark** | Action despite uncertainty, inaction cost | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 |
+| **Mirror** | Knowledge gaps, epistemic integrity | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 |
+| **Drift** | Third options, reframing constraints | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 |
+| **Anchor** | Decisive conviction, no equivocation | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** |
+| **Prism** | Synthesizes all voices into a final verdict | — | — | — | — | — |
 
-## Traits & Values
-
-Each agent carries a full trait profile — five intensity values between 0.0 and 1.0 that determine how it reasons. One trait is dominant (the agent's primary perspective), but secondary traits create realistic personality co-variance.
-
-| Agent  | Fear | Courage | Honesty | Creativity | Confidence | Role |
-|--------|------|---------|---------|------------|------------|------|
-| Veil   | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 | Risk-first analysis |
-| Spark  | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 | Action under uncertainty |
-| Mirror | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 | Epistemic integrity |
-| Drift  | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 | Third-option exploration |
-| Anchor | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** | Decisive conviction |
-| Prism  | — | — | — | — | — | Synthesizes all voices into a final verdict |
-
-Intensity thresholds:
-- **Low** (< 0.4) — dormant, passthrough
-- **Medium** (0.4–0.7) — active but permissive
-- **High** (> 0.7) — fully engaged, may block or reroute
-
-High fear paired with low confidence (Veil) produces cautious, risk-averse reasoning. High courage paired with high confidence (Spark, Anchor) produces bold, decisive output. These profiles are not cosmetic — they drive which LangGraph node interceptors fire and how aggressively they modify the decision path.
+> **Intensity thresholds:** Low (< 0.4) = dormant — Medium (0.4–0.7) = active but permissive — High (> 0.7) = fully engaged, may block or reroute.
+>
+> These profiles are not cosmetic — they drive which LangGraph node interceptors fire and how aggressively they modify the decision path.
 
 ---
 
@@ -109,6 +93,43 @@ flowchart TB
 ```
 
 Each trait intercepts at a different point in the graph — fear wraps tool calls, honesty wraps responses, creativity wraps planning nodes. They don't just "think differently"; they hook into different stages of the execution pipeline.
+
+---
+
+## Demo — Council in Action
+
+> **Scenario:** *Hire a brilliant engineer who clashed at two previous companies?*
+
+```mermaid
+flowchart TB
+    Q["<b>HIRING</b><br/>Hire a brilliant engineer who<br/>clashed at two previous companies?"]
+
+    Q --> V & S & M & D & A
+
+    V["🔴 <b>Veil</b> · Fear 0.90<br/>─────────────────────────<br/>Two conflicts is a pattern, not a<br/>yellow flag. Risk: trust erosion,<br/>20–30% management overhead,<br/>and a departure that takes<br/>institutional knowledge with it."]
+
+    S["🟠 <b>Spark</b> · Courage 0.90<br/>─────────────────────────<br/>Brilliant engineers who clash with<br/>mediocre teams look like culture<br/>problems. Don't conflate conflict<br/>with toxicity. Hire them, set<br/>expectations, manage actively."]
+
+    M["🟢 <b>Mirror</b> · Honesty 0.95<br/>─────────────────────────<br/>Two data points, zero context.<br/>Personality clash? Ethical dispute?<br/>We need direct teammate<br/>references — not hiring managers.<br/>Pattern-matching ≠ signal."]
+
+    D["🟣 <b>Drift</b> · Creativity 0.95<br/>─────────────────────────<br/>The question isn't whether to hire<br/>but in what structure. Small<br/>high-trust pod of 2–3 people,<br/>not a 12-person team. Design<br/>the role around the person."]
+
+    A["🔵 <b>Anchor</b> · Confidence 0.95<br/>─────────────────────────<br/>Top talent is rare. Hire with a<br/>90-day expectations doc, pair<br/>with a strong team lead.<br/>Avoiding difficult hires<br/>produces mediocre teams."]
+
+    V & S & M & D & A --> P
+
+    P["🟡 <b>Prism</b> · Synthesis<br/>━━━━━━━━━━━━━━━━━━━━━━━━━<br/>Get direct teammate references first.<br/>If they reveal trust violations → no-hire <i>(Veil)</i>.<br/>If strong-personality friction → small pod structure <i>(Drift)</i>.<br/>The bar for rejection must be evidence,<br/>not pattern-matching <i>(Spark, Anchor)</i> —<br/>but that evidence must come before the offer."]
+
+    style Q fill:#1a1a2e,stroke:#888,color:#f0f0f0
+    style V fill:#1a1a2e,stroke:#e05a5a,color:#e05a5a
+    style S fill:#1a1a2e,stroke:#f4a23a,color:#f4a23a
+    style M fill:#1a1a2e,stroke:#4fc3a1,color:#4fc3a1
+    style D fill:#1a1a2e,stroke:#b06ef3,color:#b06ef3
+    style A fill:#1a1a2e,stroke:#5ba8f5,color:#5ba8f5
+    style P fill:#1a1a2e,stroke:#f0e060,color:#f0e060
+```
+
+This is one of the four built-in scenarios you can run locally with `pnpm dev`. In live mode, type any decision and the council deliberates in real-time using Claude.
 
 ---
 
