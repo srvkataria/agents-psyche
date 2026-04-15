@@ -1,0 +1,207 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* -----------------------------------------------------------------------
+   Global base
+------------------------------------------------------------------------ */
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: #030712; /* gray-950 */
+    color: #f9fafb;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #374151;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4b5563;
+  }
+}
+
+/* -----------------------------------------------------------------------
+   Typing indicator dots
+------------------------------------------------------------------------ */
+
+.typing-dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: currentColor;
+  animation: typing-bounce 1s infinite ease-in-out;
+  opacity: 0.6;
+}
+
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30%           { transform: translateY(-4px); opacity: 1; }
+}
+
+/* -----------------------------------------------------------------------
+   Fade-in for agent bubbles appearing
+------------------------------------------------------------------------ */
+
+.fade-in {
+  animation: fade-in-up 0.4s ease-out both;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* -----------------------------------------------------------------------
+   Pulsing dot for status pill
+------------------------------------------------------------------------ */
+
+.animate-pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.5; transform: scale(0.8); }
+}
+
+/* -----------------------------------------------------------------------
+   Agent bubble hover glow & transitions
+------------------------------------------------------------------------ */
+
+.agent-bubble {
+  transition: transform 0.2s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+
+.agent-bubble:hover {
+  transform: translateY(-2px);
+}
+
+/* -----------------------------------------------------------------------
+   Shimmer effect for the run button
+------------------------------------------------------------------------ */
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.08),
+    transparent
+  );
+  animation: shimmer 3s infinite;
+}
+
+@keyframes shimmer {
+  0%   { left: -100%; }
+  100% { left: 100%; }
+}
+
+/* -----------------------------------------------------------------------
+   Gradient border accent for synthesis panel
+------------------------------------------------------------------------ */
+
+.synthesis-glow {
+  position: relative;
+}
+
+.synthesis-glow::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 1rem;
+  padding: 1px;
+  background: linear-gradient(135deg, #f0e06044, #f0e06011, #f0e06033);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* -----------------------------------------------------------------------
+   Progress bar
+------------------------------------------------------------------------ */
+
+.progress-bar {
+  transition: width 0.5s ease-out;
+}
+
+/* -----------------------------------------------------------------------
+   Scenario card hover
+------------------------------------------------------------------------ */
+
+.scenario-pill {
+  transition: all 0.2s ease;
+}
+
+.scenario-pill:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+/* -----------------------------------------------------------------------
+   Idle state float animation
+------------------------------------------------------------------------ */
+
+.float-gentle {
+  animation: float-gentle 4s ease-in-out infinite;
+}
+
+@keyframes float-gentle {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+/* -----------------------------------------------------------------------
+   Scale-in for idle avatars
+------------------------------------------------------------------------ */
+
+.scale-in {
+  animation: scale-in 0.5s ease-out both;
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

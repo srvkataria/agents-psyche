@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "psyche-workspace"
+version = "0.1.0"
+description = "Psyche — Multi-Agent Personality Framework workspace root"
+requires-python = ">=3.11"
+
+[tool.uv.workspace]
+members = ["packages/core"]
+
+[tool.uv.sources]
+psyche = { workspace = true }
