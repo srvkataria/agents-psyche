@@ -27,6 +27,48 @@ User Input → Supervisor → [Veil, Spark, Mirror, Drift, Anchor] → Prism →
 
 ---
 
+## Traits & Values
+
+Each agent carries a full trait profile — five intensity values between 0.0 and 1.0 that determine how it reasons. One trait is dominant (the agent's primary perspective), but secondary traits create realistic personality co-variance.
+
+| Agent  | Fear | Courage | Honesty | Creativity | Confidence |
+|--------|------|---------|---------|------------|------------|
+| Veil   | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 |
+| Spark  | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 |
+| Mirror | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 |
+| Drift  | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 |
+| Anchor | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** |
+
+Intensity thresholds:
+- **Low** (< 0.4) — dormant, passthrough
+- **Medium** (0.4–0.7) — active but permissive
+- **High** (> 0.7) — fully engaged, may block or reroute
+
+High fear paired with low confidence (Veil) produces cautious, risk-averse reasoning. High courage paired with high confidence (Spark, Anchor) produces bold, decisive output. These profiles are not cosmetic — they drive which LangGraph node interceptors fire and how aggressively they modify the decision path.
+
+---
+
+## Use Cases
+
+Psyche councils are designed for high-stakes decisions where a single perspective is dangerous. Ten areas where multi-trait deliberation changes the outcome:
+
+| # | Domain | Example Decision | Why a Council Helps |
+|---|--------|-----------------|---------------------|
+| 1 | **Production Incidents** | Deploy an unverified hotfix at 2 AM? | Veil flags cascading failure risk, Drift proposes canary releases, Mirror catches missing root-cause analysis |
+| 2 | **Startup Strategy** | Pivot the product with limited runway? | Spark pushes past sunk-cost paralysis, Veil quantifies burn-rate risk, Mirror demands a diagnosis before action |
+| 3 | **Hiring Decisions** | Hire a brilliant engineer with a conflict history? | Anchor backs conviction on talent, Veil models team-fragmentation cost, Drift designs a pod structure to contain risk |
+| 4 | **Code Review & Merges** | Ship a critical fix with incomplete test coverage? | Mirror identifies which untested paths carry real risk, Drift suggests feature-flag shadow testing, Spark weighs user impact of delay |
+| 5 | **Investment & Funding** | Accept a term sheet with aggressive liquidation preferences? | Veil models downside scenarios, Anchor holds conviction on valuation, Mirror surfaces what the cap table actually says |
+| 6 | **Product Launches** | Launch with known UX issues to hit a market window? | Spark argues for first-mover advantage, Veil names the retention risk, Drift proposes a soft launch to a subset |
+| 7 | **Security Response** | Disclose a vulnerability before a patch is ready? | Mirror demands epistemic honesty with users, Veil assesses exploit-in-the-wild probability, Anchor drives a decisive timeline |
+| 8 | **M&A Due Diligence** | Acquire a competitor with strong tech but cultural mismatch? | Veil flags integration failure patterns, Drift reframes as acqui-hire structure, Mirror identifies what due diligence is actually missing |
+| 9 | **Infrastructure Migration** | Migrate to a new cloud provider mid-quarter? | Veil maps rollback complexity, Spark argues the cost of another quarter on legacy, Drift proposes a dual-run transition |
+| 10 | **AI & Ethics Review** | Deploy an AI feature that improves metrics but raises bias concerns? | Mirror refuses to ignore the bias data, Veil models regulatory and reputational exposure, Drift designs an A/B framework that measures fairness alongside performance |
+
+Each scenario benefits from agents that disagree by design — not because they are wrong, but because they see different dimensions of the same problem.
+
+---
+
 ## Project Structure
 
 ```
@@ -73,73 +115,11 @@ No API key needed — the playground runs on mock responses by default.
 
 ---
 
-## Core Concepts
-
-### What a Trait Is
-
-A trait is a named intensity value `[0.0, 1.0]` that intercepts the agent graph at specific decision points.
-
-```python
-@dataclass
-class Trait:
-    name: str        # "fear" | "courage" | "honesty" | "creativity" | "confidence"
-    intensity: float  # 0.0 = dormant, 1.0 = fully active
-    triggers: list[str]  # node types this trait intercepts
-```
-
-### How Traits Hook Into LangGraph
-
-Each trait registers async node wrappers that run before/after node functions:
-
-- `fear` — wraps tool nodes flagged `irreversible=True`; blocks or warns based on risk score
-- `honesty` — wraps response nodes; flags unacknowledged knowledge gaps
-- `courage` — wraps uncertainty-detection; decides to proceed or escalate
-- `creativity` — wraps planning nodes; forces multi-path exploration above threshold
-- `confidence` — wraps output formatter; adjusts hedging language
-
-### State Schema
-
-```python
-class PsycheState(TypedDict):
-    messages: Annotated[list, add_messages]
-    trait_profile: dict          # {trait_name: intensity}
-    trait_log: list[dict]        # [{trait, decision, reason, timestamp}]
-    tool_metadata: dict          # {irreversible: bool, scope: str}
-    risk_warning: str | None
-    blocked: bool
-    block_reason: str | None
-    council_responses: dict      # {agent_name: response_text}
-    synthesis: str | None
-```
-
----
-
 ## Running Tests
 
 ```bash
 pytest packages/core/tests/ -v
 ```
-
----
-
-## Traits & Values
-
-Each agent carries a full trait profile — five intensity values between 0.0 and 1.0 that determine how it reasons. One trait is dominant (the agent's primary perspective), but secondary traits create realistic personality co-variance.
-
-| Agent  | Fear | Courage | Honesty | Creativity | Confidence |
-|--------|------|---------|---------|------------|------------|
-| Veil   | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 |
-| Spark  | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 |
-| Mirror | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 |
-| Drift  | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 |
-| Anchor | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** |
-
-Intensity thresholds:
-- **Low** (< 0.4) — dormant, passthrough
-- **Medium** (0.4–0.7) — active but permissive
-- **High** (> 0.7) — fully engaged, may block or reroute
-
-High fear paired with low confidence (Veil) produces cautious, risk-averse reasoning. High courage paired with high confidence (Spark, Anchor) produces bold, decisive output. These profiles are not cosmetic — they drive which LangGraph node interceptors fire and how aggressively they modify the decision path.
 
 ---
 
