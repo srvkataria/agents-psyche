@@ -225,3 +225,9 @@ pytest packages/core/tests/ -v
 ## License
 
 MIT
+
+---
+
+## Author
+
+Built by **[Saurabh Kataria](https://www.linkedin.com/in/saurabh-k-915a55133/)**
