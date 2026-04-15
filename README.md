@@ -31,13 +31,14 @@ User Input → Supervisor → [Veil, Spark, Mirror, Drift, Anchor] → Prism →
 
 Each agent carries a full trait profile — five intensity values between 0.0 and 1.0 that determine how it reasons. One trait is dominant (the agent's primary perspective), but secondary traits create realistic personality co-variance.
 
-| Agent  | Fear | Courage | Honesty | Creativity | Confidence |
-|--------|------|---------|---------|------------|------------|
-| Veil   | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 |
-| Spark  | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 |
-| Mirror | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 |
-| Drift  | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 |
-| Anchor | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** |
+| Agent  | Fear | Courage | Honesty | Creativity | Confidence | Role |
+|--------|------|---------|---------|------------|------------|------|
+| Veil   | **0.90** | 0.15 | 0.65 | 0.30 | 0.20 | Risk-first analysis |
+| Spark  | 0.10 | **0.90** | 0.50 | 0.60 | 0.85 | Action under uncertainty |
+| Mirror | 0.40 | 0.50 | **0.95** | 0.45 | 0.50 | Epistemic integrity |
+| Drift  | 0.20 | 0.70 | 0.60 | **0.95** | 0.70 | Third-option exploration |
+| Anchor | 0.10 | 0.80 | 0.50 | 0.40 | **0.95** | Decisive conviction |
+| Prism  | — | — | — | — | — | Synthesizes all voices into a final verdict |
 
 Intensity thresholds:
 - **Low** (< 0.4) — dormant, passthrough
@@ -66,6 +67,48 @@ Psyche councils are designed for high-stakes decisions where a single perspectiv
 | 10 | **AI & Ethics Review** | Deploy an AI feature that improves metrics but raises bias concerns? | Mirror refuses to ignore the bias data, Veil models regulatory and reputational exposure, Drift designs an A/B framework that measures fairness alongside performance |
 
 Each scenario benefits from agents that disagree by design — not because they are wrong, but because they see different dimensions of the same problem.
+
+---
+
+## Architecture
+
+How a Council deliberation flows through the LangGraph supervisor graph:
+
+```mermaid
+flowchart TB
+    Input["🎯 User Input"]
+    Supervisor["Supervisor Node"]
+
+    subgraph Council["Council — Parallel Deliberation"]
+        direction LR
+        Veil["🔴 Veil\nFear · 0.90\n─────────\nTool node\ninterceptor"]
+        Spark["🟠 Spark\nCourage · 0.90\n─────────\nUncertainty\ndetection"]
+        Mirror["🟢 Mirror\nHonesty · 0.95\n─────────\nResponse\nvalidation"]
+        Drift["🟣 Drift\nCreativity · 0.95\n─────────\nPlanning node\nexpansion"]
+        Anchor["🔵 Anchor\nConfidence · 0.95\n─────────\nOutput\nformatter"]
+    end
+
+    Prism["🟡 Prism — Synthesizer\nIntegrates all voices → Final Verdict"]
+    Output["📋 Council Output"]
+
+    Input --> Supervisor
+    Supervisor --> Veil & Spark & Mirror & Drift & Anchor
+    Veil & Spark & Mirror & Drift & Anchor --> Prism
+    Prism --> Output
+
+    style Input fill:#1a1a2e,stroke:#f0e060,color:#f0f0f0
+    style Supervisor fill:#1a1a2e,stroke:#888,color:#f0f0f0
+    style Council fill:#111122,stroke:#444,color:#f0f0f0
+    style Veil fill:#1a1a2e,stroke:#e05a5a,color:#e05a5a
+    style Spark fill:#1a1a2e,stroke:#f4a23a,color:#f4a23a
+    style Mirror fill:#1a1a2e,stroke:#4fc3a1,color:#4fc3a1
+    style Drift fill:#1a1a2e,stroke:#b06ef3,color:#b06ef3
+    style Anchor fill:#1a1a2e,stroke:#5ba8f5,color:#5ba8f5
+    style Prism fill:#1a1a2e,stroke:#f0e060,color:#f0e060
+    style Output fill:#1a1a2e,stroke:#f0e060,color:#f0f0f0
+```
+
+Each trait intercepts at a different point in the graph — fear wraps tool calls, honesty wraps responses, creativity wraps planning nodes. They don't just "think differently"; they hook into different stages of the execution pipeline.
 
 ---
 
