@@ -174,7 +174,7 @@ class PsycheState(TypedDict):
     blocked: bool                # set when fear blocks execution
     block_reason: str | None
     council_responses: dict      # {agent_name: response_text}
-    synthesis: str | None        # Logos final verdict
+    synthesis: str | None        # Prism final verdict
 ```
 
 ### 3.5 Environment Variables
@@ -261,7 +261,7 @@ src/
 │   ├── AgentBubble.tsx      # Single agent message with typing animation
 │   ├── AgentRoster.tsx      # Left sidebar agent list
 │   ├── ScenarioSelector.tsx # Scenario picker
-│   ├── SynthesisPanel.tsx   # Logos verdict at bottom
+│   ├── SynthesisPanel.tsx   # Prism verdict at bottom
 │   └── StatusPill.tsx       # Running / idle / complete indicator
 ├── agents/
 │   ├── config.ts            # Canonical agent names, colors, traits
@@ -282,13 +282,13 @@ export const scenarios: Scenario[] = [
     label: "CATEGORY LABEL",      // uppercase, max 2 words
     title: "The decision question in plain language.",
     responses: {
-      fear:       "Nyx's response...",
-      courage:    "Ares's response...",
-      honesty:    "Aletheia's response...",
-      creativity: "Muse's response...",
-      confidence: "Kratos's response...",
+      fear:       "Veil's response...",
+      courage:    "Spark's response...",
+      honesty:    "Mirror's response...",
+      creativity: "Drift's response...",
+      confidence: "Anchor's response...",
     },
-    synthesis: "Logos's synthesized verdict...",
+    synthesis: "Prism's synthesized verdict...",
   },
 ]
 ```
@@ -363,11 +363,11 @@ return {**state, "blocked": True}
 **Never** hardcode agent colors in component files:
 ```tsx
 // WRONG
-<div style={{ color: "#e05a5a" }}>Nyx</div>
+<div style={{ color: "#e05a5a" }}>Veil</div>
 
 // RIGHT
 import { AGENTS } from "../agents/config";
-<div style={{ color: AGENTS.fear.color }}>Nyx</div>
+<div style={{ color: AGENTS.fear.color }}>Veil</div>
 ```
 
 **Never** let a council agent failure stop the council:

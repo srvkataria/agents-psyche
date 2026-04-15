@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AGENTS } from "../agents/config";
+import { AGENTS, TRAIT_NAMES } from "../agents/config";
 import type { TraitName } from "../types";
 
 interface AgentBubbleProps {
@@ -105,6 +105,41 @@ export function AgentBubble({ traitName, content, animate = true, onDone }: Agen
         <p className="text-xs leading-snug italic" style={{ color: agent.color + "80" }}>
           {agent.bio}
         </p>
+
+        {/* Trait intensity bars */}
+        {agent.traits && (
+          <div className="flex flex-col gap-1 mt-2">
+            {TRAIT_NAMES.map((t) => {
+              const value = agent.traits![t];
+              const isPrimary = t === traitName;
+              return (
+                <div key={t} className="flex items-center gap-1.5">
+                  <span
+                    className="text-[9px] font-mono uppercase w-[52px] text-right flex-shrink-0"
+                    style={{ color: isPrimary ? agent.color + "cc" : "#ffffff44" }}
+                  >
+                    {t.slice(0, 4)}
+                  </span>
+                  <div className="flex-1 h-1 rounded-full bg-white/5 overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${value * 100}%`,
+                        backgroundColor: isPrimary ? agent.color : "#ffffff33",
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-[9px] font-mono w-6 text-right flex-shrink-0"
+                    style={{ color: isPrimary ? agent.color + "aa" : "#ffffff33" }}
+                  >
+                    {value.toFixed(1)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Message body */}
