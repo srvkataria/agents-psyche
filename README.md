@@ -129,7 +129,7 @@ flowchart TB
     style P fill:#1a1a2e,stroke:#f0e060,color:#f0e060
 ```
 
-This is one of the four built-in scenarios you can run locally with `pnpm dev`. In live mode, type any decision and the council deliberates in real-time using Claude.
+This is an example of the kind of deliberation you get when you run the playground locally — type any decision and the council deliberates in real-time using Claude.
 
 ---
 
@@ -141,31 +141,24 @@ psyche/
 │   ├── core/               # Python trait framework (pip installable)
 │   ├── api/                # FastAPI server — bridges Council to HTTP
 │   ├── playground/         # React + Vite visual demo
-│   └── examples/           # Runnable example scripts
 ├── .env.example            # Environment variable template
 ├── AGENTS.md               # Canonical instruction set for AI agents
+├── Tech.md                 # Technical architecture reference
 ├── README.md
 └── pyproject.toml
 ```
+
+For LangGraph node layout, state schema, and request flow details, see **[Tech.md](./Tech.md)**.
 
 ---
 
 ## Quick Start
 
-### 1. Clone & install
+### 1. Clone
 
 ```bash
 git clone https://github.com/srvkataria/agents-psyche.git
 cd agents-psyche
-
-# Python dependencies
-pip install uv
-uv sync
-
-# Playground dependencies
-cd packages/playground
-pnpm install
-cd ../..
 ```
 
 ### 2. Add your API key
@@ -176,41 +169,27 @@ cp .env.example .env
 # ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-### 3. Run in mock mode (no API key needed)
+### 3. Run everything
+
+One command installs dependencies and starts the API server and playground:
 
 ```bash
-cd packages/playground
-pnpm dev   # Opens at localhost:5173
+pnpm start   # playground at http://localhost:5173 (also on your LAN / Tailscale IP)
 ```
 
-The playground ships with 4 pre-built scenarios that run entirely on mock responses — no API key required. Great for exploring the UI and understanding how the council works.
+Open **http://localhost:5173**, type any decision question, and click **Convene Council**. Each of the five agents calls Claude with its own trait profile, then Prism synthesizes a final verdict.
 
-### 4. Run in live mode (uses your Claude API key)
+> Requires [pnpm](https://pnpm.io) and Python 3.11+. The script installs `uv` automatically if it is not already on your PATH.
 
-Start the API server and playground in two terminals:
+### Access from another device (Tailscale / LAN)
 
-```bash
-# Terminal 1 — API server
-cd packages/api
-uvicorn server:app --reload --port 8000
+The playground binds to all network interfaces (`0.0.0.0`). On another machine in your Tailscale network, open:
+
+```
+http://<host-tailscale-ip>:5173
 ```
 
-```bash
-# Terminal 2 — Playground with live mode enabled
-cd packages/playground
-echo "VITE_USE_LIVE_API=true" > .env
-pnpm dev
-```
-
-In live mode, you can type any decision question and the council will deliberate using Claude in real-time. Each of the five agents calls Claude with its own system prompt and trait modifiers, then Prism synthesizes a final verdict.
-
-### 5. Run a Python example directly
-
-```bash
-cd packages/core
-python -m examples.aws_decision
-# Also available: examples.startup_pivot, examples.code_review
-```
+Find the host IP with `tailscale ip -4` on the machine running Psyche. When you run `pnpm start`, the Tailscale URL is printed automatically if Tailscale is installed. API requests are proxied through Vite — you do not need to expose port 8000 separately.
 
 ---
 

@@ -16,6 +16,7 @@ from .modifiers import (
     apply_confidence_modifier,
     MODIFIER_MAP,
 )
+from .agent_subgraphs import SHARED_COUNCIL_SYSTEM_PROMPT, run_agent_pipeline
 from .council import Council
 
 __all__ = [
@@ -37,5 +38,7 @@ __all__ = [
     "apply_creativity_modifier",
     "apply_confidence_modifier",
     "MODIFIER_MAP",
+    "SHARED_COUNCIL_SYSTEM_PROMPT",
+    "run_agent_pipeline",
     "Council",
 ]

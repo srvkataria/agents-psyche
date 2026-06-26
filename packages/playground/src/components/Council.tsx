@@ -1,30 +1,28 @@
 import { COUNCIL_AGENTS } from "../agents/config";
 import { AgentBubble } from "./AgentBubble";
 import type { TraitName, CouncilStatus } from "../types";
-import type { Scenario } from "../agents/scenarios";
 
 interface CouncilProps {
-  scenario: Scenario | null;
   status: CouncilStatus;
   visibleAgents: TraitName[];
   doneAgents: Set<TraitName>;
+  responses: Partial<Record<TraitName, string>>;
   onAgentDone: (traitName: TraitName) => void;
-  liveResponses?: Partial<Record<TraitName, string>>;
 }
 
 export function Council({
-  scenario,
   status,
   visibleAgents,
   doneAgents,
+  responses,
   onAgentDone,
-  liveResponses,
 }: CouncilProps) {
-  if (status === "idle" || (!scenario && !liveResponses)) {
+  const hasResponses = Object.keys(responses).length > 0;
+
+  if (status === "idle" || !hasResponses) {
     return (
-      <div className="flex-1 flex items-center justify-center min-h-[28rem]">
+      <div className="flex items-center justify-center min-h-[16rem] py-8">
         <div className="text-center max-w-md mx-auto px-4">
-          {/* Agent avatar ring */}
           <div className="flex items-center justify-center gap-3 mb-6">
             {COUNCIL_AGENTS.map((agent, idx) => (
               <div
@@ -48,7 +46,8 @@ export function Council({
               Council Awaiting
             </h2>
             <p className="text-sm text-gray-500 leading-relaxed">
-              Choose a scenario and convene the council. Five personality agents will deliberate from their unique perspectives, then Prism will synthesize a verdict.
+              Describe a decision above and convene the council. Five personality agents will
+              deliberate from their unique perspectives, then Prism will synthesize a verdict.
             </p>
           </div>
         </div>
@@ -76,11 +75,7 @@ export function Council({
             {isVisible && (
               <AgentBubble
                 traitName={traitName}
-                content={
-                  liveResponses
-                    ? liveResponses[traitName] ?? ""
-                    : scenario?.responses[traitName] ?? ""
-                }
+                content={responses[traitName] ?? ""}
                 animate={!doneAgents.has(traitName)}
                 onDone={() => onAgentDone(traitName)}
               />

@@ -1,0 +1,12 @@
+{
+  "name": "psyche-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "bash scripts/dev.sh",
+    "dev": "concurrently -k -n api,web -c blue,magenta \"uv run --directory packages/api uvicorn server:app --reload --port 8000\" \"pnpm --filter psyche-playground dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

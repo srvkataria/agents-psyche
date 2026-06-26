@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AGENTS, TRAIT_NAMES } from "../agents/config";
+import { MarkdownText } from "./MarkdownText";
 import type { TraitName } from "../types";
 
 interface AgentBubbleProps {
@@ -144,7 +145,7 @@ export function AgentBubble({ traitName, content, animate = true, onDone }: Agen
 
       {/* Message body */}
       <div className="flex-1 px-3.5 py-3 text-sm text-gray-300 leading-relaxed overflow-y-auto">
-        {displayed}
+        {displayed ? <MarkdownText>{displayed}</MarkdownText> : null}
         {!isDone && displayed.length === 0 && (
           <span className="inline-flex gap-0.5 align-middle">
             <span className="typing-dot" style={{ backgroundColor: agent.color }} />

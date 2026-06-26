@@ -38,12 +38,9 @@ psyche/
 │   │   │   ├── agents/         # Agent response config per scenario
 │   │   │   └── App.tsx
 │   │   └── package.json
-│   └── examples/           # Runnable example scripts
-│       ├── aws_decision.py
-│       ├── startup_pivot.py
-│       └── code_review.py
 ├── docs/
 ├── AGENTS.md               # This file
+├── Tech.md                 # Technical architecture (keep in sync with code)
 ├── README.md
 └── pyproject.toml          # Root workspace config
 ```
@@ -123,6 +120,11 @@ ALL references: core/, playground/, docs/, and README.
 - Never modify agent identity names/colors without updating the canonical table in
   this file AND in `packages/playground/src/agents/config.ts`
 - `AGENTS.md` (this file) is the source of truth — if code contradicts it, fix the code
+- **`Tech.md` is the canonical architecture doc.** Update it whenever you change:
+  graph structure (nodes, edges, routing), `PsycheState` schema, council orchestration,
+  trait modifier behavior, API request/response contracts, or end-to-end request flow.
+  If the implementation diverges from README/AGENTS.md diagrams, document the *actual*
+  behavior in `Tech.md` and note the gap.
 - Every new trait interceptor MUST have a corresponding pytest test in `tests/`
 
 ### 3.3 How to Implement a New Trait
@@ -252,8 +254,7 @@ see on GitHub. It must always work and look good.
 - Agent colors are defined ONLY in `src/agents/config.ts` — never hardcode hex values
   in component files
 - Animations: CSS keyframes only — no Framer Motion, no GSAP (keep bundle small)
-- The playground uses **mock responses** by default (no API key needed to demo)
-- A `VITE_USE_LIVE_API=true` env flag switches to real LangGraph calls
+- The playground calls the Psyche API server, which runs the Council against Claude
 
 ### 4.2 Component Structure
 
@@ -263,47 +264,14 @@ src/
 │   ├── Council.tsx          # Main arena — renders all agent messages
 │   ├── AgentBubble.tsx      # Single agent message with typing animation
 │   ├── AgentRoster.tsx      # Left sidebar agent list
-│   ├── ScenarioSelector.tsx # Scenario picker
 │   ├── SynthesisPanel.tsx   # Prism verdict at bottom
 │   └── StatusPill.tsx       # Running / idle / complete indicator
 ├── agents/
-│   ├── config.ts            # Canonical agent names, colors, traits
-│   └── scenarios.ts         # All scenario definitions + mock responses
+│   └── config.ts            # Canonical agent names, colors, traits
 ├── hooks/
 │   └── useCouncil.ts        # Council orchestration logic
 └── App.tsx
 ```
-
-### 4.3 Adding a New Scenario
-
-Add to `packages/playground/src/agents/scenarios.ts`:
-
-```typescript
-export const scenarios: Scenario[] = [
-  {
-    id: "your_scenario_id",
-    label: "CATEGORY LABEL",      // uppercase, max 2 words
-    title: "The decision question in plain language.",
-    responses: {
-      fear:       "Veil's response...",
-      courage:    "Spark's response...",
-      honesty:    "Mirror's response...",
-      creativity: "Drift's response...",
-      confidence: "Anchor's response...",
-    },
-    synthesis: "Prism's synthesized verdict...",
-  },
-]
-```
-
-Scenario writing rules:
-- Each response must be 2–4 sentences, written from the trait's perspective
-- Fear responses must identify specific risks and name them
-- Honesty responses must identify what information is missing — never fake certainty
-- Creativity responses must propose an unexpected third option
-- Courage and Confidence sound similar but differ: Courage acknowledges risk and
-  proceeds anyway; Confidence doesn't acknowledge doubt
-- Synthesis must reference at least 3 agents by name and give a concrete recommendation
 
 ---
 
@@ -330,10 +298,11 @@ test(fear): add edge case for intensity=0.5 threshold
 ### PR checklist (agent must verify before marking complete)
 
 - [ ] All new traits have tests in `tests/`
+- [ ] `Tech.md` updated if architecture, state schema, or API flow changed
 - [ ] `packages/playground/src/agents/config.ts` is consistent with `AGENTS.md` table
 - [ ] `.env.example` updated if new env vars added
 - [ ] `README.md` updated if public API changed
-- [ ] Playground still works with `pnpm dev` in `packages/playground/`
+- [ ] Playground still works with `pnpm dev` from repo root
 - [ ] `pytest packages/core/tests/` passes with no failures
 - [ ] No hardcoded API keys, no `.env` committed
 
@@ -386,8 +355,6 @@ except Exception as e:
     state["trait_log"].append({"agent": agent.name, "error": str(e)})
 ```
 
-**Never** add a new scenario without responses for ALL 5 agents + synthesis.
-
 ---
 
 ## 7. Running the Project
@@ -402,13 +369,11 @@ cd psyche
 # Python core
 pip install uv
 uv sync
-cp packages/core/.env.example packages/core/.env
+cp .env.example .env
 # Add your ANTHROPIC_API_KEY to .env
 
-# Playground
-cd packages/playground
-pnpm install
-pnpm dev         # opens at localhost:5173
+# Node (root + playground)
+pnpm start       # installs deps + starts API and playground
 ```
 
 ### Run tests
@@ -421,24 +386,16 @@ pytest packages/core/tests/ -v
 pytest packages/core/tests/test_fear_modifier.py -v
 ```
 
-### Run a council example
-
-```bash
-cd packages/core
-python -m psyche.examples.aws_decision
-```
-
 ---
 
 ## 8. Roadmap Context (for agents making architectural decisions)
 
 Phases planned — do not implement phase 2+ unless explicitly asked:
 
-**Phase 1 (current):** Core trait framework + playground demo + 4 scenarios. Python only.
+**Phase 1 (current):** Core trait framework + live playground demo. Python only.
 TypeScript SDK is NOT in scope yet.
 
-**Phase 2:** Live API mode in playground (real LangGraph calls, streaming responses).
-Supabase persistence for council run history.
+**Phase 2:** Streaming responses in playground. Supabase persistence for council run history.
 
 **Phase 3:** `pip install psyche-agents` published to PyPI. npm package for TypeScript.
 AWS Bedrock integration as an example.
@@ -454,10 +411,10 @@ When in doubt about scope: do the simplest thing that works for Phase 1.
 
 Before writing any code, an AI coding agent should verify:
 
-1. Which package am I working in — `core`, `playground`, or `examples`?
+1. Which package am I working in — `core` or `playground`?
 2. Am I modifying an existing trait or adding a new one?
 3. Does this change affect the canonical agent table in Section 2.4?
-4. Do I need to update `scenarios.ts` to match?
+4. Does this change graph structure, state, or API flow? → update `Tech.md`
 5. What tests will prove this works?
 6. Does this belong in Phase 1 or is it Phase 2+ scope?
 

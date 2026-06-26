@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AGENTS } from "../agents/config";
+import { MarkdownText } from "./MarkdownText";
 
 interface SynthesisPanelProps {
   synthesis: string | null;
@@ -94,8 +95,8 @@ export function SynthesisPanel({ synthesis, visible }: SynthesisPanelProps) {
         />
 
         {/* Verdict text */}
-        <p className="text-sm text-gray-200 leading-relaxed">
-          {displayed}
+        <div className="text-sm text-gray-200 leading-relaxed">
+          {displayed ? <MarkdownText>{displayed}</MarkdownText> : null}
           {!isDone && (
             <span className="inline-flex gap-0.5 ml-1 align-middle">
               <span className="typing-dot" style={{ backgroundColor: prism.color }} />
@@ -103,7 +104,7 @@ export function SynthesisPanel({ synthesis, visible }: SynthesisPanelProps) {
               <span className="typing-dot" style={{ backgroundColor: prism.color, animationDelay: "0.3s" }} />
             </span>
           )}
-        </p>
+        </div>
       </div>
     </div>
   );

@@ -1,18 +1,13 @@
 """
 Multi-agent Council orchestration using LangGraph.
 
-Architecture (Phase 1):
-  User Input → run_council (parallel workers) → synthesize → END
+Architecture:
+  START → fan-out → [agent_fear, agent_courage, agent_honesty,
+                      agent_creativity, agent_confidence] (parallel)
+        → synthesize → END
 
-The council runs all five agents concurrently. If an agent fails, the council
-continues with remaining agents — Prism notes the absent voice in its synthesis.
-
-Usage:
-    from psyche import Council
-
-    council = Council()
-    result = await council.run("Should we deploy to production tonight?")
-    print(result["synthesis"])
+Each agent runs a trait-specific subgraph pipeline (agent_subgraphs.py).
+All agents share ONE council system prompt; traits affect graph logic.
 """
 
 from __future__ import annotations
@@ -20,72 +15,28 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Any
+from typing import Any, Callable, Awaitable
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.graph import StateGraph, END
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Send
 
-from .profile import VEIL, SPARK, MIRROR, DRIFT, ANCHOR, AgentProfile, ALL_AGENTS
+from .agent_subgraphs import SHARED_COUNCIL_SYSTEM_PROMPT, run_agent_pipeline
+from .interaction_log import log_entry, state_snapshot
+from .profile import AgentProfile, ALL_AGENTS
 from .state import PsycheState, empty_state
 from .traits import AGENT_IDENTITIES
-from .modifiers import MODIFIER_MAP
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# System prompts — describe analytical *role*, not trait injection.
-# Traits affect graph routing and modifiers, not these prompts.
-# ---------------------------------------------------------------------------
-
-AGENT_SYSTEM_PROMPTS: dict[str, str] = {
-    "fear": (
-        "You are Veil, a risk analyst in a decision council. "
-        "What fear pulls over perception — you turn possibilities into threats so the council can see them clearly. "
-        "Identify specific, named risks — not general worry. Focus on irreversible consequences, "
-        "failure modes, and what could go wrong that others may be overlooking. "
-        "Be precise: name the risk, name its mechanism, name its likelihood. "
-        "2–4 sentences. No hedging — state the risk clearly."
-    ),
-    "courage": (
-        "You are Spark, an action-oriented advisor in a decision council. "
-        "You are the moment before action ignites — small but necessary. "
-        "Articulate why proceeding is the right choice despite identified risks. "
-        "Acknowledge real risks, then explain why the cost of inaction exceeds the cost of "
-        "action. Name what rollback or recovery looks like. "
-        "2–4 sentences. Be direct."
-    ),
-    "honesty": (
-        "You are Mirror, an epistemic auditor in a decision council. "
-        "You show what is, not what people want to see — no distortion. "
-        "Identify what information is missing before a good decision can be made. "
-        "Never manufacture certainty. Name the specific data or analysis that is absent. "
-        "If the framing contains a hidden assumption, surface it. "
-        "2–4 sentences. No fake confidence."
-    ),
-    "creativity": (
-        "You are Drift, a lateral thinker in a decision council. "
-        "You embody the willingness to leave the known path and see where it leads. "
-        "Propose an unexpected third option that the original framing overlooked. "
-        "The best creative option combines elements of both sides or reframes the constraint "
-        "entirely. Name your option concretely — not as a vague 'what if' but as an "
-        "actionable alternative. 2–4 sentences."
-    ),
-    "confidence": (
-        "You are Anchor, a decisive closer in a decision council. "
-        "You hold position under pressure — certainty that doesn't drift. "
-        "Give a clear, assertive recommendation without equivocation. "
-        "You may acknowledge complexity briefly, then commit to a direction. "
-        "Your value is conviction — teams in motion need a clear signal. "
-        "2–4 sentences. No hedging."
-    ),
-}
 
 SYNTHESIS_SYSTEM_PROMPT = (
     "You are Prism, the synthesiser in a multi-agent decision council. "
     "You take all the distinct colors in and produce a single unified spectrum. "
     "You have received independent perspectives from five advisors: "
     "Veil (fear/risk), Spark (courage/action), Mirror (honesty/gaps), Drift (creativity/alternatives), and Anchor (confidence/conviction). "
+    "Their perspectives were produced by trait-specific graph pipelines — not personality prompts. "
     "Your role is to produce a final, concrete recommendation that: "
     "(1) references at least three advisors by name, "
     "(2) resolves the key tensions between their views, and "
@@ -93,23 +44,36 @@ SYNTHESIS_SYSTEM_PROMPT = (
     "3–5 sentences."
 )
 
+NodeFn = Callable[[dict, RunnableConfig | None], Awaitable[dict]]
 
-# ---------------------------------------------------------------------------
-# Council class
-# ---------------------------------------------------------------------------
+
+def _agent_node_name(trait_name: str) -> str:
+    return f"agent_{trait_name}"
+
+
+def _extract_question(state: dict) -> str:
+    q = state.get("council_question")
+    if q:
+        return str(q)
+    messages = state.get("messages") or []
+    if not messages:
+        return ""
+    last = messages[-1]
+    return last.content if hasattr(last, "content") else str(last.get("content", ""))
+
+
+def _fan_out_payload(state: dict) -> dict:
+    """State slice passed to each parallel agent via Send (full graph state is not inherited)."""
+    question = _extract_question(state)
+    return {
+        "council_question": question,
+        "trait_profile": state.get("trait_profile") or {},
+        "tool_metadata": state.get("tool_metadata") or {},
+    }
+
 
 class Council:
-    """
-    Orchestrates the five-agent council using a LangGraph StateGraph.
-
-    Parameters
-    ----------
-    model_name
-        Anthropic model identifier. Defaults to PSYCHE_DEFAULT_MODEL env var
-        or 'claude-sonnet-4-5'.
-    agents
-        List of AgentProfile instances. Defaults to the five canonical agents.
-    """
+    """Orchestrates five independent agent nodes and a synthesis node."""
 
     def __init__(
         self,
@@ -117,122 +81,185 @@ class Council:
         agents: list[AgentProfile] | None = None,
     ) -> None:
         self.model_name = (
-            model_name
-            or os.getenv("PSYCHE_DEFAULT_MODEL", "claude-sonnet-4-5")
+            model_name or os.getenv("PSYCHE_DEFAULT_MODEL", "claude-sonnet-4-5")
         )
         self.agents = agents or ALL_AGENTS
         self._graph = self._build_graph()
 
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
     async def run(self, question: str) -> dict[str, Any]:
-        """
-        Run the full council on the given question.
-
-        Returns the final PsycheState with council_responses and synthesis populated.
-        """
         initial = empty_state()
+        initial["council_question"] = question
         initial["messages"] = [HumanMessage(content=question)]
         initial["trait_profile"] = {
             a.trait_name: a.primary_trait.intensity for a in self.agents
         }
-
+        initial["interaction_log"] = [
+            log_entry(
+                step="council_start",
+                node="graph",
+                direction="in",
+                data={
+                    "question": question,
+                    "trait_profile": initial["trait_profile"],
+                    "model": self.model_name,
+                    "agents": [a.trait_name for a in self.agents],
+                    "architecture": "shared_prompt_subgraphs",
+                    "shared_system_prompt": SHARED_COUNCIL_SYSTEM_PROMPT,
+                },
+            )
+        ]
         result = await self._graph.ainvoke(initial)
         return result
 
     def run_sync(self, question: str) -> dict[str, Any]:
-        """Synchronous wrapper around run() for use in scripts."""
         return asyncio.run(self.run(question))
-
-    # ------------------------------------------------------------------
-    # Graph construction
-    # ------------------------------------------------------------------
 
     def _build_graph(self) -> Any:
         graph = StateGraph(PsycheState)
-        graph.add_node("run_council", self._run_council_node)
+
+        for agent in self.agents:
+            graph.add_node(
+                _agent_node_name(agent.trait_name),
+                self._make_agent_node(agent),
+            )
+
         graph.add_node("synthesize", self._synthesize_node)
-        graph.set_entry_point("run_council")
-        graph.add_edge("run_council", "synthesize")
+
+        graph.add_conditional_edges(
+            START,
+            self._fan_out_to_agents,
+            [_agent_node_name(a.trait_name) for a in self.agents],
+        )
+
+        for agent in self.agents:
+            graph.add_edge(_agent_node_name(agent.trait_name), "synthesize")
+
         graph.add_edge("synthesize", END)
         return graph.compile()
 
-    # ------------------------------------------------------------------
-    # Node: run_council — executes all workers in parallel
-    # ------------------------------------------------------------------
-
-    async def _run_council_node(self, state: dict, config: dict) -> dict:
-        question = ""
-        messages = state.get("messages") or []
-        if messages:
-            last = messages[-1]
-            question = last.content if hasattr(last, "content") else str(last.get("content", ""))
-
-        tasks = [
-            self._run_agent(agent, question, state, config)
+    def _fan_out_to_agents(self, state: dict) -> list[Send]:
+        """Dispatch one LangGraph Send per agent — parallel independent nodes."""
+        payload = _fan_out_payload(state)
+        return [
+            Send(_agent_node_name(agent.trait_name), payload)
             for agent in self.agents
         ]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        council_responses: dict[str, str | None] = {}
-        trait_log: list[dict] = list(state.get("trait_log") or [])
+    def _make_agent_node(self, agent: AgentProfile) -> NodeFn:
+        node_name = _agent_node_name(agent.trait_name)
 
-        for agent, result in zip(self.agents, results):
-            if isinstance(result, Exception):
-                logger.error("Council agent %s failed: %s", agent.name, result)
-                council_responses[agent.trait_name] = None
-                trait_log.append({
-                    "trait": agent.trait_name,
-                    "decision": "agent-error",
-                    "reason": str(result),
-                    "timestamp": _now_iso(),
-                })
-            else:
-                council_responses[agent.trait_name] = result
-                trait_log.append({
+        async def node(state: dict, config: RunnableConfig | None = None) -> dict:
+            question = _extract_question(state)
+            logs: list[dict] = []
+
+            if not question.strip():
+                err = "Council question is empty — cannot invoke agent pipeline"
+                logs.append(
+                    log_entry(
+                        step="node_error",
+                        node=node_name,
+                        agent=agent.name,
+                        direction="out",
+                        data={"error": err},
+                    )
+                )
+                return {
+                    "council_responses": {agent.trait_name: None},
+                    "interaction_log": logs,
+                    "trait_log": [{
+                        "trait": agent.trait_name,
+                        "decision": "agent-error",
+                        "reason": err,
+                        "timestamp": logs[-1]["timestamp"],
+                    }],
+                }
+
+            logs.append(
+                log_entry(
+                    step="node_enter",
+                    node=node_name,
+                    agent=agent.name,
+                    direction="in",
+                    data={
+                        "state_in": state_snapshot(state),
+                        "primary_trait": agent.trait_name,
+                        "trait_intensity": agent.primary_trait.intensity,
+                        "all_traits": agent.trait_profile.to_dict(),
+                        "pipeline": agent.trait_name,
+                    },
+                )
+            )
+
+            pipeline_result = await run_agent_pipeline(
+                agent=agent,
+                question=question,
+                state=state,
+                model_name=self.model_name,
+                node_name=node_name,
+            )
+
+            logs.extend(pipeline_result.logs)
+
+            for entry in pipeline_result.trait_log:
+                logs.append(
+                    log_entry(
+                        step="modifier",
+                        node=node_name,
+                        agent=agent.name,
+                        direction="internal",
+                        data=entry,
+                    )
+                )
+
+            response_text = pipeline_result.response
+            side_effects = pipeline_result.side_effects
+
+            if response_text is not None:
+                logs.append(
+                    log_entry(
+                        step="node_exit",
+                        node=node_name,
+                        agent=agent.name,
+                        direction="out",
+                        data={
+                            "council_response": response_text,
+                            "modifier_side_effects": side_effects,
+                        },
+                    )
+                )
+
+            trait_entries = list(pipeline_result.trait_log)
+            if response_text is not None:
+                trait_entries.append({
                     "trait": agent.trait_name,
                     "decision": "responded",
-                    "reason": f"Response length: {len(result or '')} chars",
-                    "timestamp": _now_iso(),
+                    "reason": f"Response length: {len(response_text)} chars",
+                    "timestamp": logs[-1]["timestamp"] if logs else "",
+                })
+            elif not trait_entries:
+                trait_entries.append({
+                    "trait": agent.trait_name,
+                    "decision": "agent-error",
+                    "reason": "Pipeline returned no response",
+                    "timestamp": logs[-1]["timestamp"] if logs else "",
                 })
 
-        return {**state, "council_responses": council_responses, "trait_log": trait_log}
+            return {
+                "council_responses": {agent.trait_name: response_text},
+                "interaction_log": logs,
+                "trait_log": trait_entries,
+            }
 
-    async def _run_agent(
-        self,
-        agent: AgentProfile,
-        question: str,
-        state: dict,
-        config: dict,
-    ) -> str:
-        """Run a single agent with its primary modifier applied."""
-        llm = ChatAnthropic(model=self.model_name)
-        system_prompt = AGENT_SYSTEM_PROMPTS[agent.trait_name]
+        return node
 
-        async def _base_node(s: dict, c: dict) -> dict:
-            response = await llm.ainvoke([
-                SystemMessage(content=system_prompt),
-                HumanMessage(content=question),
-            ])
-            return {**s, "_agent_response": response.content}
-
-        modifier_fn = MODIFIER_MAP[agent.trait_name]
-        wrapped = modifier_fn(_base_node, agent.primary_trait)
-
-        result = await wrapped(state, config)
-        return result.get("_agent_response", "")
-
-    # ------------------------------------------------------------------
-    # Node: synthesize — Prism produces the final verdict
-    # ------------------------------------------------------------------
-
-    async def _synthesize_node(self, state: dict, config: dict) -> dict:
-        llm = ChatAnthropic(model=self.model_name)
+    async def _synthesize_node(
+        self, state: dict, config: RunnableConfig | None = None
+    ) -> dict:
+        node_name = "synthesize"
+        logs: list[dict] = []
         council_responses = state.get("council_responses") or {}
+        question = _extract_question(state)
 
-        # Build the context for Prism
         voice_lines: list[str] = []
         absent_voices: list[str] = []
 
@@ -248,18 +275,47 @@ class Council:
         if absent_voices:
             context += f"\n\n*Note: {', '.join(absent_voices)} did not respond (error).*"
 
-        messages = state.get("messages") or []
-        question = ""
-        if messages:
-            first = messages[0]
-            question = first.content if hasattr(first, "content") else str(first.get("content", ""))
+        user_prompt = (
+            f"The council has been asked:\n\n> {question}\n\nCouncil responses:\n\n{context}"
+        )
 
-        prompt = f"The council has been asked:\n\n> {question}\n\nCouncil responses:\n\n{context}"
+        logs.append(
+            log_entry(
+                step="node_enter",
+                node=node_name,
+                agent="Prism",
+                direction="in",
+                data={
+                    "state_in": {
+                        "question": question,
+                        "council_responses": council_responses,
+                        "absent_voices": absent_voices,
+                    },
+                },
+            )
+        )
 
+        logs.append(
+            log_entry(
+                step="llm_request",
+                node=node_name,
+                agent="Prism",
+                direction="out",
+                data={
+                    "model": self.model_name,
+                    "messages": [
+                        {"role": "system", "content": SYNTHESIS_SYSTEM_PROMPT},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                },
+            )
+        )
+
+        llm = ChatAnthropic(model=self.model_name)
         try:
             response = await llm.ainvoke([
                 SystemMessage(content=SYNTHESIS_SYSTEM_PROMPT),
-                HumanMessage(content=prompt),
+                HumanMessage(content=user_prompt),
             ])
             synthesis = response.content
         except Exception as exc:
@@ -268,14 +324,38 @@ class Council:
                 "Synthesis unavailable due to an error. "
                 "Review individual agent responses in council_responses."
             )
+            logs.append(
+                log_entry(
+                    step="node_error",
+                    node=node_name,
+                    agent="Prism",
+                    direction="out",
+                    data={"error": str(exc)},
+                )
+            )
 
-        return {**state, "synthesis": synthesis}
+        if "node_error" not in {e["step"] for e in logs}:
+            logs.append(
+                log_entry(
+                    step="llm_response",
+                    node=node_name,
+                    agent="Prism",
+                    direction="in",
+                    data={"content": synthesis},
+                )
+            )
 
+        logs.append(
+            log_entry(
+                step="council_complete",
+                node=node_name,
+                agent="Prism",
+                direction="out",
+                data={"synthesis": synthesis},
+            )
+        )
 
-# ---------------------------------------------------------------------------
-# Utilities
-# ---------------------------------------------------------------------------
-
-def _now_iso() -> str:
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
+        return {
+            "synthesis": synthesis,
+            "interaction_log": logs,
+        }

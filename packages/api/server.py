@@ -59,6 +59,7 @@ class CouncilResponse(BaseModel):
     agents: list[AgentResponse]
     synthesis: str | None
     trait_log: list[dict]
+    interaction_log: list[dict]
 
 
 @app.get("/api/health")
@@ -94,4 +95,5 @@ async def run_council(req: CouncilRequest):
         agents=agents,
         synthesis=result.get("synthesis"),
         trait_log=result.get("trait_log") or [],
+        interaction_log=result.get("interaction_log") or [],
     )

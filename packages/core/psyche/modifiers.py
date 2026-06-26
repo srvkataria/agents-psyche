@@ -16,29 +16,61 @@ from datetime import datetime, timezone
 from functools import wraps
 from typing import Any, Awaitable, Callable
 
+from langchain_core.runnables import RunnableConfig
+
 from .traits import Trait
 
 logger = logging.getLogger(__name__)
 
 # Type alias for an async node function
-NodeFn = Callable[[dict, dict], Awaitable[dict]]
+NodeFn = Callable[[dict, RunnableConfig | None], Awaitable[dict]]
 
 
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _log_trait_decision(
+# Public markers and helpers — also used by council agent_subgraphs
+UNCERTAINTY_MARKERS = frozenset(
+    ["not sure", "unclear", "unknown", "uncertain", "don't know", "no data",
+     "insufficient", "missing", "can't determine", "cannot determine"]
+)
+
+GAP_MARKERS = frozenset(
+    ["assume", "probably", "likely", "i think", "perhaps", "maybe",
+     "i believe", "i guess", "might be", "could be", "not certain"]
+)
+
+_IRREVERSIBLE_TERMS = frozenset(
+    ["irreversible", "fire", "layoff", "lay off", "delete", "shutdown",
+     "shut down", "migrate", "cannot undo", "can't undo", "permanent", "terminate"]
+)
+
+_PRODUCTION_TERMS = frozenset(
+    ["production", "prod ", " live", "customers", "users", "deploy", "release"]
+)
+
+
+def infer_tool_metadata_from_question(question: str, existing: dict | None = None) -> dict:
+    """Infer tool_metadata signals from question text for council risk pipelines."""
+    merged = dict(existing or {})
+    q = question.lower()
+    if any(t in q for t in _IRREVERSIBLE_TERMS) or any(t in q for t in _PRODUCTION_TERMS):
+        merged.setdefault("irreversible", True)
+    if any(t in q for t in _PRODUCTION_TERMS):
+        merged["scope"] = "production"
+    elif merged.get("irreversible") and "scope" not in merged:
+        merged.setdefault("scope", "staging")
+    return merged
+
+
+def log_trait_decision(
     state: dict,
     trait_name: str,
     decision: str,
     reason: str,
 ) -> dict:
-    """
-    Return a new state dict with a trait decision appended to trait_log.
-
-    This is the only sanctioned way to write to trait_log from a modifier.
-    """
+    """Return a new state dict with a trait decision appended to trait_log."""
     entry: dict[str, Any] = {
         "trait": trait_name,
         "decision": decision,
@@ -49,7 +81,13 @@ def _log_trait_decision(
     return {**state, "trait_log": [*existing, entry]}
 
 
-class _RiskAssessment:
+# Backward-compatible aliases for modifier internals
+_log_trait_decision = log_trait_decision
+_UNCERTAINTY_MARKERS = UNCERTAINTY_MARKERS
+_GAP_MARKERS = GAP_MARKERS
+
+
+class RiskAssessment:
     __slots__ = ("score", "reason")
 
     def __init__(self, score: float, reason: str) -> None:
@@ -57,20 +95,22 @@ class _RiskAssessment:
         self.reason = reason
 
 
-async def _assess_risk(state: dict, intensity: float) -> _RiskAssessment:
+class _RiskAssessment(RiskAssessment):
+    """Backward-compatible alias."""
+
+
+async def assess_risk(state: dict, intensity: float) -> RiskAssessment:
     """
-    Heuristic risk scorer used by the fear modifier.
+    Heuristic risk scorer used by the fear modifier and fear subgraph.
 
     Phase 1 implementation: combines tool_metadata signals with the trait's
     intensity to produce a normalised risk score in [0.0, 1.0].
-
-    Phase 2 TODO: replace this with an LLM-backed risk-assessment subgraph.
     """
     meta = state.get("tool_metadata") or {}
     irreversible: bool = bool(meta.get("irreversible", False))
     scope: str = str(meta.get("scope", "local"))
 
-    base_score = 0.5 if irreversible else 0.2
+    base_score = 0.65 if irreversible else 0.2
     scope_multiplier = {"production": 1.5, "staging": 1.0, "local": 0.5}.get(scope, 1.0)
     score = min(base_score * scope_multiplier * intensity, 1.0)
     reason = (
@@ -79,7 +119,11 @@ async def _assess_risk(state: dict, intensity: float) -> _RiskAssessment:
         f"intensity={intensity:.2f}, "
         f"computed_risk={score:.2f}"
     )
-    return _RiskAssessment(score=score, reason=reason)
+    return RiskAssessment(score=score, reason=reason)
+
+
+# Backward-compatible alias
+_assess_risk = assess_risk
 
 
 # ---------------------------------------------------------------------------
@@ -97,11 +141,11 @@ def apply_fear_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
 
     @wraps(node_fn)
-    async def wrapper(state: dict, config: dict) -> dict:
+    async def wrapper(state: dict, config: RunnableConfig | None = None) -> dict:
         try:
             meta = state.get("tool_metadata") or {}
             if trait.intensity > 0.6 and meta.get("irreversible"):
-                risk = await _assess_risk(state, trait.intensity)
+                risk = await assess_risk(state, trait.intensity)
 
                 if risk.score > 0.8 and trait.intensity > 0.8:
                     updated = _log_trait_decision(
@@ -131,12 +175,6 @@ def apply_fear_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
 # Courage modifier — wraps uncertainty-detection nodes
 # ---------------------------------------------------------------------------
 
-_UNCERTAINTY_MARKERS = frozenset(
-    ["not sure", "unclear", "unknown", "uncertain", "don't know", "no data",
-     "insufficient", "missing", "can't determine", "cannot determine"]
-)
-
-
 def apply_courage_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
     Wraps uncertainty-detection nodes.
@@ -147,7 +185,7 @@ def apply_courage_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
 
     @wraps(node_fn)
-    async def wrapper(state: dict, config: dict) -> dict:
+    async def wrapper(state: dict, config: RunnableConfig | None = None) -> dict:
         try:
             messages = state.get("messages") or []
             last_content = ""
@@ -196,12 +234,6 @@ def apply_courage_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
 # Honesty modifier — wraps the final response node
 # ---------------------------------------------------------------------------
 
-_GAP_MARKERS = frozenset(
-    ["assume", "probably", "likely", "i think", "perhaps", "maybe",
-     "i believe", "i guess", "might be", "could be", "not certain"]
-)
-
-
 def apply_honesty_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
     Wraps the final response node.
@@ -212,7 +244,7 @@ def apply_honesty_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
 
     @wraps(node_fn)
-    async def wrapper(state: dict, config: dict) -> dict:
+    async def wrapper(state: dict, config: RunnableConfig | None = None) -> dict:
         try:
             result = await node_fn(state, config)
 
@@ -274,7 +306,7 @@ def apply_creativity_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
 
     @wraps(node_fn)
-    async def wrapper(state: dict, config: dict) -> dict:
+    async def wrapper(state: dict, config: RunnableConfig | None = None) -> dict:
         try:
             if trait.intensity <= 0.4:
                 updated = _log_trait_decision(state, "creativity", "passthrough", "intensity below threshold")
@@ -308,7 +340,7 @@ def apply_confidence_modifier(node_fn: NodeFn, trait: Trait) -> NodeFn:
     """
 
     @wraps(node_fn)
-    async def wrapper(state: dict, config: dict) -> dict:
+    async def wrapper(state: dict, config: RunnableConfig | None = None) -> dict:
         try:
             result = await node_fn(state, config)
 
