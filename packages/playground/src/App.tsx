@@ -117,9 +117,7 @@ export default function App() {
       {/* Council arena                                                       */}
       {/* ------------------------------------------------------------------ */}
       <main className="flex-1 flex flex-col min-h-0 min-w-0 overflow-y-auto">
-        <div className="px-4 sm:px-6 py-6 flex flex-col gap-5 w-full max-w-[1600px] mx-auto">
-          <InteractionLogPanel entries={interactionLog} status={status} />
-
+        <div className="px-4 sm:px-6 py-6 flex flex-col gap-6 w-full max-w-[1600px] mx-auto">
           <Council
             status={status}
             visibleAgents={visibleAgents}
@@ -129,6 +127,8 @@ export default function App() {
           />
 
           <SynthesisPanel synthesis={synthesis} visible={synthVisible} />
+
+          <InteractionLogPanel entries={interactionLog} status={status} />
 
           <div className="h-2" />
         </div>

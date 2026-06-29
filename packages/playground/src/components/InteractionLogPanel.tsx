@@ -68,14 +68,7 @@ function EntryBody({ entry }: { entry: InteractionEntry }) {
 }
 
 export function InteractionLogPanel({ entries, status }: InteractionLogPanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (entries.length > 0 && panelRef.current) {
-      panelRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  }, [entries.length]);
 
   useEffect(() => {
     if (entries.length > 0 && listRef.current) {
@@ -89,8 +82,7 @@ export function InteractionLogPanel({ entries, status }: InteractionLogPanelProp
 
   return (
     <div
-      ref={panelRef}
-      className="flex-shrink-0 rounded-2xl border border-violet-400/60 bg-gray-800 shadow-lg shadow-black/40"
+      className="flex-shrink-0 rounded-2xl border border-violet-400/60 bg-gray-800 shadow-lg shadow-black/40 mt-4"
       data-testid="interaction-trace-panel"
     >
       <div className="px-4 py-3 border-b border-gray-600 bg-gray-900 flex items-center gap-3 rounded-t-2xl">

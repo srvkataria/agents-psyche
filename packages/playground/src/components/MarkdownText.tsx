@@ -15,7 +15,7 @@ function renderInline(text: string): ReactNode[] {
     }
     if (match[2] !== undefined) {
       nodes.push(
-        <strong key={key++} className="font-semibold text-gray-100">
+          <strong key={key++} className="font-bold text-white">
           {match[2]}
         </strong>,
       );
