@@ -2,21 +2,21 @@
 
 > AI agents with psychological trait profiles that actively modify their decision-making logic at runtime.
 
-Psyche is an experimental open-source framework where agents carry personality traits — **fear, courage, honesty, creativity, confidence** — implemented as **LangGraph node interceptors** that change how an agent reasons, what tools it calls, and when it refuses to act.
+Psyche is an experimental open-source framework where agents carry personality traits — **fear, courage, honesty, creativity, confidence** — implemented as **LangGraph pipelines and node interceptors** that change how an agent reasons, what tools it calls, and when it refuses to act.
 
-This is **not** a chatbot personality project. Traits affect graph structure and routing decisions, not system prompts.
+This is **not** a chatbot personality project. In the council, all five agents share **one system prompt**; trait intensity drives **subgraph logic** (risk assessment, multi-path planning, gap analysis, blocking, escalation) — not role-play prompts.
 
 ---
 
 ## The Council
 
-A Council is a LangGraph supervisor graph where each worker node is an agent with a distinct trait profile. All agents run in parallel, and **Prism** (the Synthesizer) produces a final verdict.
+A Council is a LangGraph graph with **six nodes**: five parallel agent workers and one synthesizer. LangGraph `Send` fans out from `START` to all five agents at once; when they finish, **Prism** synthesizes a final verdict.
 
 ```
-User Input → Supervisor → [Veil, Spark, Mirror, Drift, Anchor] → Prism → Output
+User Question → [Veil, Spark, Mirror, Drift, Anchor] (parallel) → Prism → Output
 ```
 
-Each agent carries five trait intensities (0.0–1.0). The **bold** value is the dominant trait — the one that drives the agent's perspective. Secondary traits create realistic co-variance (e.g. Veil's high fear + low confidence = cautious risk-aversion).
+Each agent carries five trait intensities (0.0–1.0). The **bold** value is the dominant trait — the one that drives its subgraph pipeline. Secondary traits create realistic co-variance (e.g. Veil's high fear + low confidence = cautious risk-aversion).
 
 | Agent | Focus | Fear | Courage | Honesty | Creativity | Confidence |
 |-------|-------|:----:|:-------:|:-------:|:----------:|:----------:|
@@ -29,7 +29,7 @@ Each agent carries five trait intensities (0.0–1.0). The **bold** value is the
 
 > **Intensity thresholds:** Low (< 0.4) = dormant — Medium (0.4–0.7) = active but permissive — High (> 0.7) = fully engaged, may block or reroute.
 >
-> These profiles are not cosmetic — they drive which LangGraph node interceptors fire and how aggressively they modify the decision path.
+> These profiles drive subgraph behavior — e.g. Veil may block on high-risk production decisions, Drift generates two planning paths at high creativity, Spark escalates to human when courage is low and the question is uncertain.
 
 ---
 
@@ -50,55 +50,63 @@ Psyche councils are designed for high-stakes decisions where a single perspectiv
 | 9 | **Infrastructure Migration** | Migrate to a new cloud provider mid-quarter? | Veil maps rollback complexity, Spark argues the cost of another quarter on legacy, Drift proposes a dual-run transition |
 | 10 | **AI & Ethics Review** | Deploy an AI feature that improves metrics but raises bias concerns? | Mirror refuses to ignore the bias data, Veil models regulatory and reputational exposure, Drift designs an A/B framework that measures fairness alongside performance |
 
-Each scenario benefits from agents that disagree by design — not because they are wrong, but because they see different dimensions of the same problem.
+Each use case benefits from agents that disagree by design — not because they are wrong, but because they run different graph pipelines on the same question.
 
 ---
 
 ## Architecture
 
-How a Council deliberation flows through the LangGraph supervisor graph:
+How a council deliberation flows through LangGraph (`packages/core/psyche/council.py`):
 
 ```mermaid
 flowchart TB
-    Input["🎯 User Input"]
-    Supervisor["Supervisor Node"]
+    Input["User Question"]
+    FO{"fan-out Send"}
 
-    subgraph Council["Council — Parallel Deliberation"]
-        direction LR
-        Veil["🔴 Veil\nFear · 0.90\n─────────\nTool node\ninterceptor"]
-        Spark["🟠 Spark\nCourage · 0.90\n─────────\nUncertainty\ndetection"]
-        Mirror["🟢 Mirror\nHonesty · 0.95\n─────────\nResponse\nvalidation"]
-        Drift["🟣 Drift\nCreativity · 0.95\n─────────\nPlanning node\nexpansion"]
-        Anchor["🔵 Anchor\nConfidence · 0.95\n─────────\nOutput\nformatter"]
+    subgraph Agents["Five parallel agent nodes"]
+        direction TB
+        Veil["agent_fear · Veil<br/>Risk infer → assess_risk → may block<br/>→ risk analysis LLM → shared council call"]
+        Spark["agent_courage · Spark<br/>Uncertainty detect → may escalate<br/>→ proceed analysis LLM → shared council call"]
+        Mirror["agent_honesty · Mirror<br/>Gap audit LLM → shared council call<br/>→ optional gap rewrite"]
+        Drift["agent_creativity · Drift<br/>1–2 planning-path LLMs → merge<br/>→ shared council call"]
+        Anchor["agent_confidence · Anchor<br/>Shared council call<br/>→ assertive rewrite or tentative prefix"]
     end
 
-    Prism["🟡 Prism — Synthesizer\nIntegrates all voices → Final Verdict"]
-    Output["📋 Council Output"]
+    Prism["synthesize · Prism<br/>Reads all five responses → final verdict"]
+    Output["Council output + interaction trace"]
 
-    Input --> Supervisor
-    Supervisor --> Veil & Spark & Mirror & Drift & Anchor
+    Input --> FO
+    FO --> Veil & Spark & Mirror & Drift & Anchor
     Veil & Spark & Mirror & Drift & Anchor --> Prism
     Prism --> Output
-
-    style Input fill:#1a1a2e,stroke:#f0e060,color:#f0f0f0
-    style Supervisor fill:#1a1a2e,stroke:#888,color:#f0f0f0
-    style Council fill:#111122,stroke:#444,color:#f0f0f0
-    style Veil fill:#1a1a2e,stroke:#e05a5a,color:#e05a5a
-    style Spark fill:#1a1a2e,stroke:#f4a23a,color:#f4a23a
-    style Mirror fill:#1a1a2e,stroke:#4fc3a1,color:#4fc3a1
-    style Drift fill:#1a1a2e,stroke:#b06ef3,color:#b06ef3
-    style Anchor fill:#1a1a2e,stroke:#5ba8f5,color:#5ba8f5
-    style Prism fill:#1a1a2e,stroke:#f0e060,color:#f0e060
-    style Output fill:#1a1a2e,stroke:#f0e060,color:#f0f0f0
 ```
 
-Each trait intercepts at a different point in the graph — fear wraps tool calls, honesty wraps responses, creativity wraps planning nodes. They don't just "think differently"; they hook into different stages of the execution pipeline.
+**Key design points (see [Tech.md](./Tech.md) for full detail):**
+
+- **Shared prompt:** All five agents use the same `SHARED_COUNCIL_SYSTEM_PROMPT`. Differentiation comes from **analysis context** produced by each trait's subgraph (`agent_subgraphs.py`), not identity role-play strings.
+- **Parallel, independent:** Agents do not see each other's responses — only the original question and shared state metadata.
+- **Subgraph pipelines:** Each `agent_*` node runs `run_agent_pipeline()` — typically 2–4 Claude calls per agent (task subgraphs + one shared council call + optional post-process).
+- **LLM budget:** ~11–21 Claude calls per full council run (five agents + Prism synthesis).
+- **Standalone modifiers:** `modifiers.py` exports reusable interceptors (fear on tool nodes, honesty on responses, etc.) for custom graphs outside the council. The council uses subgraph pipelines instead of wiring those modifiers directly.
 
 ---
 
-## Demo — Council in Action
+## Interaction Trace
 
-> **Scenario:** *Hire a brilliant engineer who clashed at two previous companies?*
+The playground includes an **Interaction trace** panel that shows every graph event returned in `interaction_log`:
+
+- Subgraph phases (risk scan, blocked, uncertainty detection)
+- Full LLM request/response pairs (including `subgraph` labels like `fear_risk_analysis`, `shared_council`)
+- Trait decisions (`blocked`, `escalate`, `multi-path`, etc.)
+
+The panel appears when a council run is active and updates when the API returns (~45–80 trace events per run).
+
+---
+
+## Example Deliberation
+
+> **Illustrative output** for: *Hire a brilliant engineer who clashed at two previous companies?*  
+> (The playground has no built-in scenarios — type any question and the council calls Claude live.)
 
 ```mermaid
 flowchart TB
@@ -129,26 +137,31 @@ flowchart TB
     style P fill:#1a1a2e,stroke:#f0e060,color:#f0e060
 ```
 
-This is an example of the kind of deliberation you get when you run the playground locally — type any decision and the council deliberates in real-time using Claude.
-
 ---
 
 ## Project Structure
 
 ```
-psyche/
+agents-psyche/
 ├── packages/
-│   ├── core/               # Python trait framework (pip installable)
-│   ├── api/                # FastAPI server — bridges Council to HTTP
-│   ├── playground/         # React + Vite visual demo
-├── .env.example            # Environment variable template
-├── AGENTS.md               # Canonical instruction set for AI agents
-├── Tech.md                 # Technical architecture reference
-├── README.md
+│   ├── core/                    # Python trait framework + council graph
+│   │   └── psyche/
+│   │       ├── council.py       # 6-node LangGraph (fan-out + synthesis)
+│   │       ├── agent_subgraphs.py  # Shared prompt + per-trait pipelines
+│   │       ├── modifiers.py     # Standalone trait interceptors
+│   │       └── interaction_log.py
+│   ├── api/                     # FastAPI — POST /api/council
+│   └── playground/              # React + Vite live demo + trace UI
+├── scripts/dev.sh               # pnpm start — sync deps, free ports, run dev
+├── package.json                 # Workspace root (pnpm start)
+├── pnpm-workspace.yaml
+├── .env.example
+├── AGENTS.md                    # Canonical instruction set for AI agents
+├── Tech.md                      # Architecture, state schema, API contract
 └── pyproject.toml
 ```
 
-For LangGraph node layout, state schema, and request flow details, see **[Tech.md](./Tech.md)**.
+For LangGraph topology, subgraph pipelines, state schema, and API details, see **[Tech.md](./Tech.md)**.
 
 ---
 
@@ -177,7 +190,7 @@ One command installs dependencies and starts the API server and playground:
 pnpm start   # playground at http://localhost:5173 (also on your LAN / Tailscale IP)
 ```
 
-Open **http://localhost:5173**, type any decision question, and click **Convene Council**. Each of the five agents calls Claude with its own trait profile, then Prism synthesizes a final verdict.
+Open **http://localhost:5173**, type any decision question, and click **Convene Council**. Each agent runs its trait subgraph (multiple Claude calls), then Prism synthesizes a final verdict. Watch the **Interaction trace** panel for full prompts and graph events.
 
 > Requires [pnpm](https://pnpm.io) and Python 3.11+. The script installs `uv` automatically if it is not already on your PATH.
 
@@ -196,7 +209,8 @@ Find the host IP with `tailscale ip -4` on the machine running Psyche. When you 
 ## Running Tests
 
 ```bash
-pytest packages/core/tests/ -v
+uv sync --extra dev
+uv run python -m pytest packages/core/tests/ -v
 ```
 
 ---
