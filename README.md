@@ -187,7 +187,13 @@ cp .env.example .env
 One command installs dependencies and starts the API server and playground:
 
 ```bash
-pnpm start   # playground at http://localhost:5173 (also on your LAN / Tailscale IP)
+pnpm start   # playground at http://localhost:5173 (localhost only)
+```
+
+For access from another device on Tailscale or your LAN:
+
+```bash
+pnpm start --tailscale
 ```
 
 Open **http://localhost:5173**, type any decision question, and click **Convene Council**. Each agent runs its trait subgraph (multiple Claude calls), then Prism synthesizes a final verdict. Watch the **Interaction trace** panel for full prompts and graph events.
@@ -196,13 +202,19 @@ Open **http://localhost:5173**, type any decision question, and click **Convene 
 
 ### Access from another device (Tailscale / LAN)
 
-The playground binds to all network interfaces (`0.0.0.0`). On another machine in your Tailscale network, open:
+Run with the `--tailscale` flag so the playground binds to all network interfaces (`0.0.0.0`):
+
+```bash
+pnpm start --tailscale
+```
+
+On another machine in your Tailscale network, open:
 
 ```
 http://<host-tailscale-ip>:5173
 ```
 
-Find the host IP with `tailscale ip -4` on the machine running Psyche. When you run `pnpm start`, the Tailscale URL is printed automatically if Tailscale is installed. API requests are proxied through Vite — you do not need to expose port 8000 separately.
+Find the host IP with `tailscale ip -4`. When Tailscale is installed, the URL is printed when you start with `--tailscale`. API requests are proxied through Vite — you do not need to expose port 8000 separately.
 
 ---
 
